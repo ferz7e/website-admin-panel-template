@@ -1,0 +1,10 @@
+node_modules
+dist
+dist-test
+client/dist
+.env
+.DS_Store
+*.log
+data/*.db
+data/*.db-*
+!data/.gitkeep

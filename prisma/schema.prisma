@@ -1,0 +1,63 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Admin {
+  uuid         String @id @default(uuid())
+  user         String @unique
+  passwordHash String
+  sessions     Session[]
+}
+
+model Session {
+  uuid       String    @id @default(uuid())
+  adminUuid  String
+  tokenHash  String    @unique
+  createdAt  DateTime  @default(now())
+  expiresAt  DateTime
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+
+  admin Admin @relation(fields: [adminUuid], references: [uuid], onDelete: Cascade)
+
+  @@index([adminUuid])
+  @@index([expiresAt])
+}
+
+model Message {
+  uuid     String  @id @default(uuid())
+  name     String
+  mail     String
+  reason   String
+  context  String
+  createdAt DateTime @default(now())
+  seen     Boolean @default(false)
+  pinned   Boolean @default(false)
+}
+
+model Page {
+  uuid     String    @id @default(uuid())
+  name     String
+  visible  Boolean   @default(true)
+  isSystem Boolean   @default(false)
+  order    Int       @default(0)
+  sections Section[]
+}
+
+model Section {
+  uuid     String  @id @default(uuid())
+  pageUuid String
+  name     String
+  codeKey  String?
+  visible  Boolean @default(true)
+  isSystem Boolean @default(false)
+  order    Int     @default(0)
+
+  page Page @relation(fields: [pageUuid], references: [uuid], onDelete: Cascade)
+
+  @@index([pageUuid])
+}

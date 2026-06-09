@@ -1,24 +1,14 @@
 import { NotFoundPage } from "../not-found/NotFoundPage";
 import { DynamicPageRenderer } from "../../sections/public/DynamicPageRenderer";
-import { useAppStore, type WebsiteStructure } from "../../store";
+import { useAppStore } from "../../store";
 
-const contactFormCodeKey = "contact.form";
+const contactPageCodeKey = "contact";
 
 export function ContactPage() {
   const websiteStructure = useAppStore((state) => state.websiteStructure);
-  const contactPage = findPageBySectionCodeKey(
-    websiteStructure,
-    contactFormCodeKey,
+  const contactPage = websiteStructure?.pages.find(
+    (page) => page.codeKey === contactPageCodeKey,
   );
 
   return <DynamicPageRenderer fallback={<NotFoundPage />} page={contactPage} />;
-}
-
-function findPageBySectionCodeKey(
-  websiteStructure: WebsiteStructure | null,
-  codeKey: string,
-) {
-  return websiteStructure?.pages.find((page) =>
-    page.sections.some((section) => section.codeKey === codeKey),
-  );
 }

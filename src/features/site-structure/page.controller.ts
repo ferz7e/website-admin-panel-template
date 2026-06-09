@@ -28,11 +28,13 @@ export class PageController {
 
   @Post()
   createPage(
+    @Body("codeKey") codeKey?: unknown,
     @Body("name") name?: unknown,
     @Body("visible") visible?: unknown,
     @Body("order") order?: unknown,
   ) {
     return this.siteStructureService.createPage({
+      codeKey,
       name,
       visible,
       order,
@@ -42,11 +44,13 @@ export class PageController {
   @Patch(":uuid")
   updatePage(
     @Param("uuid") uuid: string,
+    @Body("codeKey") codeKey?: unknown,
     @Body("name") name?: unknown,
     @Body("visible") visible?: unknown,
     @Body("order") order?: unknown,
   ) {
     return this.siteStructureService.updatePage(assertUuid(uuid), {
+      codeKey,
       name,
       visible,
       order,

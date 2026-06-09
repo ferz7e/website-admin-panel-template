@@ -41,6 +41,7 @@ model Message {
 
 model Page {
   uuid     String    @id @default(uuid())
+  codeKey  String    @unique
   name     String
   visible  Boolean   @default(true)
   isSystem Boolean   @default(false)
@@ -60,4 +61,34 @@ model Section {
   page Page @relation(fields: [pageUuid], references: [uuid], onDelete: Cascade)
 
   @@index([pageUuid])
+}
+
+model Resource {
+  uuid      String         @id @default(uuid())
+  key       String         @unique
+  name      String
+  order     Int            @default(0)
+  visible   Boolean        @default(true)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  items     ResourceItem[]
+}
+
+model ResourceItem {
+  uuid         String   @id @default(uuid())
+  resourceUuid String
+  name         String
+  codeKey      String?
+  value        String?
+  description  String?
+  imageUrl     String?
+  order        Int      @default(0)
+  visible      Boolean  @default(true)
+  metadata     Json?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  resource Resource @relation(fields: [resourceUuid], references: [uuid], onDelete: Cascade)
+
+  @@index([resourceUuid])
 }

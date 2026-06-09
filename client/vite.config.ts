@@ -13,6 +13,9 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': 'http://localhost:8787',
+      '/robots.txt': 'http://localhost:8787',
+      '/sitemap.xml': 'http://localhost:8787',
+      '/uploads': 'http://localhost:8787',
     },
   },
 });

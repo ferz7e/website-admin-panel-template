@@ -1,94 +1,78 @@
 # Website Admin Panel Template
 
-Template fullstack para crear sitios institucionales con panel de administracion, estructura publica editable y formulario de contacto.
+Template base para crear webs institucionales con frontend publico dinamico y panel de administracion.
 
 ## Stack
 
-- Backend: NestJS, TypeScript y Prisma.
-- Base de datos: SQLite con Prisma Client.
-- Frontend: React, Vite, React Router y Tailwind CSS.
-- Estado cliente: Zustand.
-- Formularios: React Hook Form.
-- HTTP client: Axios.
+- NestJS 11 para API, auth, contacto, recursos y servir el build del cliente.
+- React 19 + Vite + Tailwind CSS para la web publica y el panel admin.
+- Prisma 7 + SQLite con `@prisma/adapter-better-sqlite3`.
+- Cookies HTTP-only con JWT para sesiones admin.
+- Node 22, fijado en `.nvmrc`.
 
-## Estructura
-
-- `src/`: backend NestJS.
-- `client/`: frontend React/Vite.
-- `prisma/`: schema, migraciones y seeds.
-- `data/`: archivos locales de base de datos. Solo se versiona `data/.gitkeep`.
-- `scripts/`: utilidades de desarrollo.
-
-## Configuracion inicial
-
-1. Instalar dependencias:
-
-   ```bash
-   npm install
-   ```
-
-2. Crear el archivo de entorno:
-
-   ```bash
-   cp .env.example .env
-   ```
-
-3. Editar `.env` y cambiar los secretos:
-
-   ```env
-   JWT_SECRET="replace-with-a-long-random-secret"
-   SUPERUSER_PASSWORD="replace-with-a-strong-superuser-password"
-   ```
-
-4. Generar Prisma Client:
-
-   ```bash
-   npm run prisma:generate
-   ```
-
-5. Aplicar migraciones y cargar datos iniciales si corresponde:
-
-   ```bash
-   npx prisma migrate deploy
-   npm run seed:dev
-   ```
-
-## Desarrollo
-
-Levantar frontend y backend juntos:
+## Primer setup local
 
 ```bash
+nvm use
+npm install
+cp .env.example .env
+npm run prisma:generate
+npm run setup:dev
 npm run dev
 ```
 
-URLs locales:
+Credenciales dev:
 
-- Frontend: `http://localhost:5173`
-- Backend: `http://localhost:8787`
-- Health check: `http://localhost:8787/api/health`
-
-## Comandos utiles
-
-```bash
-npm run typecheck
-npm run build
-npm run test
-npm run format
+```txt
+admin / Admin123!
 ```
 
-## Crear una web nueva con este template
+Backend: `http://localhost:8787`
+Frontend Vite: `http://localhost:5173`
 
-1. Clonar o copiar este repositorio como base del nuevo proyecto.
-2. Cambiar `name` en `package.json`.
-3. Crear `.env` desde `.env.example` y definir secretos propios.
-4. Revisar `prisma/schema.prisma` si el proyecto necesita nuevos modelos.
-5. Ajustar seeds en `prisma/seed.dev.mjs` y `prisma/seed.mjs`.
-6. Personalizar las paginas y secciones publicas en `client/src/pages` y `client/src/sections`.
-7. Personalizar componentes compartidos en `client/src/components`.
-8. Ejecutar `npm run dev` y validar frontend, backend y base de datos.
+## Variables
 
-## Notas
+Copiar `.env.example` a `.env` para desarrollo local.
 
-- No versionar `.env`, bases SQLite locales, `node_modules` ni carpetas de build.
-- `client/dist`, `dist` y `dist-test` son artefactos generados.
-- Para produccion, usar una ruta persistente para `DATABASE_URL`, por ejemplo `file:/data/app.db`.
+El formulario de contacto guarda siempre el mensaje en la base. Si `MAIL_HOST`, `MAIL_USER` y `MAIL_PASS` estan configurados, tambien envia una notificacion SMTP con Nodemailer; si SMTP falla o no esta configurado, el mensaje no se pierde.
+
+Para SMTP, `MAIL_TO` es opcional y usa `MAIL_USER` como fallback. `MAIL_FROM_NAME` controla el nombre visible del remitente.
+
+Si la app corre detras de un reverse proxy confiable, configurar `TRUST_PROXY="true"` para usar `x-forwarded-for` en limites por IP. Mantenerlo en `false` cuando Nest queda expuesto directo.
+
+## Estructura del template
+
+La unica estructura publica de sistema que trae el template es:
+
+```txt
+Page.codeKey: contact
+Section.codeKey: contact.form
+```
+
+El resto de paginas y secciones se crean por cada web desde el panel admin. `Page.codeKey` es la identidad estable de una pagina; el nombre visible puede cambiar sin romper rutas, seeds o componentes.
+
+## Recursos
+
+Los recursos administrables no se seedearon como datos estaticos. Cada web debe crear sus propios recursos despues de usar el template, por ejemplo logos, redes sociales, datos de contacto, mapas o clientes.
+
+El backend ya deja preparada una API generica de recursos con items visibles/ordenados para uso publico y endpoints protegidos para gestion admin.
+
+## SEO Basico
+
+`robots.txt` y `sitemap.xml` salen desde Nest usando `PUBLIC_SITE_URL`. El sitemap del template incluye `/` y `/contact`; si el proyecto derivado agrega rutas publicas, actualizar `src/app.controller.ts`.
+
+## Flujo para crear una web desde el template
+
+1. Crear los componentes React de las secciones publicas.
+2. Registrarlos en `client/src/sections/public/sectionRegistry.tsx` con `Section.codeKey` estable.
+3. Agregar rutas publicas en `client/src/routes/router.tsx` si la web necesita URLs nuevas ademas de `/` y `/contact`.
+4. Crear paginas y secciones desde el panel admin.
+5. Crear los recursos propios de la web desde el panel o via API admin.
+6. Cuando la estructura este aprobada, copiar solo esa receta final al seed del proyecto derivado si hace falta reconstruirla.
+
+Para reiniciar una base local de desarrollo:
+
+```bash
+rm -f data/app.db data/app.db-shm data/app.db-wal
+npm run setup:dev
+```

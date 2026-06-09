@@ -66,8 +66,8 @@ export function AdminLayout() {
   };
 
   return (
-    <main className="h-svh overflow-hidden bg-[var(--bg)] text-[var(--text)]">
-      <Container className="flex h-full max-w-none flex-col gap-3 p-3 sm:p-4 md:grid md:grid-cols-[240px_minmax(0,1fr)] md:gap-4">
+    <main className="admin-panel h-[100svh] min-h-[100svh] max-h-[100svh] overflow-hidden overscroll-contain bg-[var(--bg)] text-[var(--text)]">
+      <Container className="flex h-full min-h-0 max-w-none flex-col gap-3 overflow-hidden p-3 sm:p-4 md:grid md:grid-cols-[240px_minmax(0,1fr)] md:gap-4">
         <header className="flex shrink-0 items-center justify-between rounded-sm border border-[var(--border)] bg-[var(--bg-muted)] p-3 md:hidden">
           <p className="text-sm font-semibold text-[var(--text)]">
             Administrador
@@ -94,7 +94,7 @@ export function AdminLayout() {
           onLogout={handleLogout}
         />
 
-        <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-sm border border-[var(--border)] bg-[var(--bg)] p-3 sm:p-4">
+        <section className="flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-sm border border-[var(--border)] bg-[var(--bg)] p-3 sm:p-4">
           <Outlet />
         </section>
       </Container>
@@ -117,9 +117,9 @@ function AdminSidebar({
 }: AdminSidebarProps) {
   return (
     <aside
-      className={`min-h-0 flex-col overflow-hidden rounded-sm border border-[var(--border)] bg-[var(--bg-muted)] p-4 ${className}`}
+      className={`h-full min-h-0 flex-col overflow-hidden overscroll-contain rounded-sm border border-[var(--border)] bg-[var(--bg-muted)] p-4 ${className}`}
     >
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex shrink-0 items-center justify-between gap-3">
         <p className="text-sm font-semibold text-[var(--text)]">
           Administrador
         </p>
@@ -134,9 +134,9 @@ function AdminSidebar({
         ) : null}
       </div>
 
-      <div className="mt-4 border-t border-[var(--border)]" />
+      <div className="mt-4 shrink-0 border-t border-[var(--border)]" />
 
-      <nav className="mt-4 flex flex-col gap-2">
+      <nav className="mt-4 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1">
         {sidebarItems.map((item) => (
           <SidebarButton
             key={item.to}
@@ -147,7 +147,7 @@ function AdminSidebar({
         ))}
       </nav>
 
-      <div className="mt-auto pt-8">
+      <div className="shrink-0 pt-8">
         <Button
           className="w-full"
           disabled={isLogoutLoading}
@@ -177,7 +177,7 @@ function MobileSidebarDrawer({
   return (
     <div
       aria-hidden={!isOpen}
-      className={`fixed inset-0 z-50 md:hidden ${isOpen ? "visible" : "invisible pointer-events-none"}`}
+      className={`fixed inset-0 z-50 h-[100svh] overflow-hidden overscroll-contain md:hidden ${isOpen ? "visible" : "invisible pointer-events-none"}`}
     >
       <button
         aria-label="Cerrar menu"
@@ -189,7 +189,7 @@ function MobileSidebarDrawer({
       />
 
       <AdminSidebar
-        className={`absolute right-0 top-0 flex h-full w-[min(20rem,calc(100%-1rem))] rounded-none border-y-0 border-r-0 shadow-sm transition-transform duration-200 ease-out ${
+        className={`absolute right-0 top-0 flex h-[100svh] max-h-[100svh] w-[min(20rem,calc(100%-1rem))] rounded-none border-y-0 border-r-0 shadow-sm transition-transform duration-200 ease-out ${
           isOpen ? "translate-x-0" : "translate-x-full"
         }`}
         isLogoutLoading={isLogoutLoading}

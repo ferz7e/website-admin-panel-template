@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Patch,
@@ -72,5 +73,11 @@ export class ContactController {
     @Body() payload: UpdateMessagePinnedPayload,
   ) {
     return this.contactService.updateMessagePinned(assertUuid(uuid), payload);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Delete("messages/:uuid")
+  deleteMessage(@Param("uuid") uuid: string) {
+    return this.contactService.deleteMessage(assertUuid(uuid));
   }
 }

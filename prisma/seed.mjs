@@ -1,6 +1,7 @@
-import { PrismaClient } from '@prisma/client';
-import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3';
-import { readFileSync } from 'node:fs';
+import bcrypt from "bcrypt";
+import { PrismaClient } from "@prisma/client";
+import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
+import { readFileSync } from "node:fs";
 
 loadDotEnv();
 
@@ -11,91 +12,29 @@ const prisma = new PrismaClient({
 });
 
 const contactPage = {
+  codeKey: "contact",
   isSystem: true,
-  name: 'Contacto',
+  name: "Contacto",
   order: 100,
   visible: true,
 };
 
 const contactFormSection = {
-  codeKey: 'contact.form',
+  codeKey: "contact.form",
   isSystem: true,
-  name: 'Formulario de contacto',
-  order: 1,
+  name: "Formulario de contacto",
+  order: 10,
   visible: true,
 };
 
 async function main() {
-  const existingContactSection = await prisma.section.findFirst({
-    where: {
-      codeKey: contactFormSection.codeKey,
-    },
-    include: {
-      page: true,
-    },
-  });
-
-  if (existingContactSection) {
-    if (!existingContactSection.page.isSystem) {
-      await prisma.page.update({
-        where: {
-          uuid: existingContactSection.pageUuid,
-        },
-        data: {
-          isSystem: true,
-        },
-      });
-    }
-
-    if (!existingContactSection.isSystem) {
-      await prisma.section.update({
-        where: {
-          uuid: existingContactSection.uuid,
-        },
-        data: {
-          isSystem: true,
-        },
-      });
-    }
-
-    console.log(
-      `Seccion de contacto existente: ${existingContactSection.name} en pagina ${existingContactSection.page.name}`,
-    );
-    return;
-  }
-
-  let page = await prisma.page.findFirst({
-    where: {
-      name: contactPage.name,
-    },
-    orderBy: {
-      order: 'asc',
-    },
-  });
-
-  if (!page) {
-    page = await prisma.page.create({
-      data: contactPage,
-    });
-
-    console.log(`Pagina creada: ${page.name}`);
-  } else {
-    console.log(`Pagina existente: ${page.name}`);
-  }
-
-  const section = await prisma.section.create({
-    data: {
-      ...contactFormSection,
-      pageUuid: page.uuid,
-    },
-  });
-
-  console.log(`Seccion creada: ${section.name} (${section.codeKey})`);
+  await ensureProductionAdmin();
+  await ensureSystemContactStructure();
 }
 
 main()
   .catch((error) => {
-    console.error('No se pudo ejecutar el seed productivo.');
+    console.error("No se pudo ejecutar el seed productivo.");
     console.error(error);
     process.exitCode = 1;
   })
@@ -103,20 +42,85 @@ main()
     await prisma.$disconnect();
   });
 
+async function ensureProductionAdmin() {
+  const adminUsername = process.env.SEED_ADMIN_USER ?? "admin";
+  const adminPassword = process.env.SEED_ADMIN_PASSWORD;
+
+  if (!adminPassword) {
+    throw new Error("SEED_ADMIN_PASSWORD is required for the production seed.");
+  }
+
+  const passwordHash = await bcrypt.hash(adminPassword, 10);
+
+  await prisma.admin.upsert({
+    create: {
+      passwordHash,
+      user: adminUsername,
+    },
+    update: {
+      passwordHash,
+    },
+    where: {
+      user: adminUsername,
+    },
+  });
+
+  console.log(`Admin productivo creado/actualizado: ${adminUsername}`);
+}
+
+async function ensureSystemContactStructure() {
+  const page = await prisma.page.upsert({
+    create: contactPage,
+    update: contactPage,
+    where: {
+      codeKey: contactPage.codeKey,
+    },
+  });
+
+  const existingSection = await prisma.section.findFirst({
+    where: {
+      codeKey: contactFormSection.codeKey,
+    },
+  });
+
+  if (existingSection) {
+    await prisma.section.update({
+      data: {
+        ...contactFormSection,
+        pageUuid: page.uuid,
+      },
+      where: {
+        uuid: existingSection.uuid,
+      },
+    });
+  } else {
+    await prisma.section.create({
+      data: {
+        ...contactFormSection,
+        pageUuid: page.uuid,
+      },
+    });
+  }
+
+  console.log(
+    "Estructura de sistema creada/actualizada: contact/contact.form.",
+  );
+}
+
 function loadDotEnv() {
-  const envFileUrl = new URL('../.env', import.meta.url);
+  const envFileUrl = new URL("../.env", import.meta.url);
 
   try {
-    const envFile = readFileSync(envFileUrl, 'utf8');
+    const envFile = readFileSync(envFileUrl, "utf8");
 
     for (const line of envFile.split(/\r?\n/)) {
       const cleanLine = line.trim();
 
-      if (!cleanLine || cleanLine.startsWith('#')) {
+      if (!cleanLine || cleanLine.startsWith("#")) {
         continue;
       }
 
-      const separatorIndex = cleanLine.indexOf('=');
+      const separatorIndex = cleanLine.indexOf("=");
 
       if (separatorIndex === -1) {
         continue;
@@ -149,7 +153,7 @@ function getDatabaseUrl() {
   const databaseUrl = process.env.DATABASE_URL;
 
   if (!databaseUrl) {
-    throw new Error('DATABASE_URL is required to initialize Prisma.');
+    throw new Error("DATABASE_URL is required to initialize Prisma.");
   }
 
   return databaseUrl;

@@ -14,6 +14,7 @@ export type SiteStructureSection = {
 
 export type SiteStructurePage = {
   uuid: string;
+  codeKey: string;
   name: string;
   visible: boolean;
   isSystem: boolean;
@@ -22,6 +23,7 @@ export type SiteStructurePage = {
 };
 
 export type SiteStructurePagePayload = {
+  codeKey: string;
   name: string;
   visible: boolean;
   order: number;
@@ -314,6 +316,7 @@ function normalizePagePayload(
   payload: SiteStructurePagePayload,
 ): SiteStructurePagePayload {
   return {
+    codeKey: payload.codeKey.trim(),
     name: payload.name.trim(),
     order: payload.order,
     visible: payload.visible,

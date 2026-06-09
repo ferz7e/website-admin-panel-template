@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
+import { MailService } from "../mail/mail.service";
 import { ContactRepository } from "./contact.repository";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -34,9 +35,12 @@ export interface MessageFilters {
 
 @Injectable()
 export class ContactService {
-  constructor(private readonly contactRepository: ContactRepository) {}
+  constructor(
+    private readonly contactRepository: ContactRepository,
+    private readonly mailService: MailService,
+  ) {}
 
-  createMessage(payload: CreateMessagePayload) {
+  async createMessage(payload: CreateMessagePayload) {
     const name = this.cleanRequiredString(
       payload.name,
       "nombre",
@@ -66,12 +70,23 @@ export class ContactService {
       throw new BadRequestException("El email no tiene un formato valido.");
     }
 
-    return this.contactRepository.createMessage({
+    const createdMessage = await this.contactRepository.createMessage({
       name,
       mail,
       reason,
       context,
     });
+
+    await this.mailService.sendContactNotification({
+      context,
+      createdAt: createdMessage.createdAt,
+      mail,
+      name,
+      reason,
+      uuid: createdMessage.uuid,
+    });
+
+    return createdMessage;
   }
 
   getMessages(filters: MessageFilters = {}) {
@@ -141,6 +156,16 @@ export class ContactService {
     }
 
     return this.contactRepository.updatePinned(uuid, pinned);
+  }
+
+  async deleteMessage(uuid: string) {
+    const message = await this.contactRepository.findByUuid(uuid);
+
+    if (!message) {
+      throw new NotFoundException("Mensaje no encontrado.");
+    }
+
+    return this.contactRepository.deleteByUuid(uuid);
   }
 
   private cleanRequiredString(

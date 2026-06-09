@@ -27,6 +27,7 @@ type DeleteTarget =
   | { kind: "section"; name: string; uuid: string };
 
 type PageFormValues = {
+  codeKey: string;
   name: string;
   order: number;
   visible: boolean;
@@ -255,6 +256,8 @@ function PageCard({
           </div>
         </div>
         <div className="mt-2 flex items-center gap-2 text-xs text-[var(--text-muted)]">
+          <span className="truncate">{page.codeKey}</span>
+          <span aria-hidden="true">/</span>
           <span>Orden {page.order}</span>
           <span aria-hidden="true">/</span>
           <span>{page.sections.length} secciones</span>
@@ -574,6 +577,7 @@ function PageForm({
     register,
   } = useForm<PageFormValues>({
     defaultValues: {
+      codeKey: initialPage?.codeKey ?? "",
       name: initialPage?.name ?? "",
       order: initialPage?.order ?? 0,
       visible: initialPage?.visible ?? true,
@@ -585,12 +589,30 @@ function PageForm({
       className="space-y-4"
       onSubmit={handleSubmit((values) =>
         onSubmit({
+          codeKey: values.codeKey,
           name: values.name,
           order: values.order,
           visible: values.visible,
         }),
       )}
     >
+      <TextField
+        id="page-code-key"
+        label="Code key"
+        placeholder="home"
+        error={errors.codeKey?.message}
+        {...register("codeKey", {
+          maxLength: {
+            message: "No puede superar 120 caracteres.",
+            value: 120,
+          },
+          pattern: {
+            message: "Usa minusculas, numeros, puntos o guiones.",
+            value: /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/,
+          },
+          required: "El code key es obligatorio.",
+        })}
+      />
       <TextField
         id="page-name"
         label="Nombre"
@@ -691,6 +713,10 @@ function SectionForm({
           maxLength: {
             message: "No puede superar 120 caracteres.",
             value: 120,
+          },
+          pattern: {
+            message: "Usa minusculas, numeros, puntos o guiones.",
+            value: /^$|^[a-z0-9]+(?:[.-][a-z0-9]+)*$/,
           },
         })}
       />

@@ -18,11 +18,18 @@ export class SiteStructureRepository {
     });
   }
 
-  findPublicStructure(pageUuid?: string) {
+  findPublicStructure({
+    pageCodeKey,
+    pageUuid,
+  }: {
+    pageCodeKey?: string;
+    pageUuid?: string;
+  } = {}) {
     return this.prisma.page.findMany({
       where: {
         visible: true,
         ...(pageUuid ? { uuid: pageUuid } : {}),
+        ...(pageCodeKey ? { codeKey: pageCodeKey } : {}),
       },
       orderBy: [{ order: "asc" }, { name: "asc" }],
       include: {
@@ -39,6 +46,12 @@ export class SiteStructureRepository {
   findPageByUuid(uuid: string) {
     return this.prisma.page.findUnique({
       where: { uuid },
+    });
+  }
+
+  findPageByCodeKey(codeKey: string) {
+    return this.prisma.page.findUnique({
+      where: { codeKey },
     });
   }
 

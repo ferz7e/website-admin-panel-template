@@ -1,12 +1,19 @@
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { BsPinAngle } from "react-icons/bs";
-import { FiCalendar, FiRefreshCw } from "react-icons/fi";
+import {
+  FiCalendar,
+  FiEye,
+  FiEyeOff,
+  FiRefreshCw,
+  FiTrash2,
+} from "react-icons/fi";
 import { Button } from "../../components/ui/Button";
 import { DateField } from "../../components/ui/DateField";
 import { IconButton } from "../../components/ui/IconButton";
 import { Modal } from "../../components/ui/Modal";
 import { SegmentedControl } from "../../components/ui/SegmentedControl";
+import { Separator } from "../../components/ui/Separator";
 import { Spinner } from "../../components/ui/Spinner";
 import { TextField } from "../../components/ui/TextField";
 import { AdminPageScaffold } from "../../sections/admin/AdminPageScaffold";
@@ -33,8 +40,12 @@ const defaultFilters: FilterFormValues = {
 export function AdminMessagesPage() {
   const [isDateFilterOpen, setIsDateFilterOpen] = useState(false);
   const [isMessageModalOpen, setIsMessageModalOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<ContactMessage | null>(null);
   const adminMessageError = useContactStore((state) => state.adminMessageError);
   const adminMessages = useContactStore((state) => state.adminMessages);
+  const deleteAdminMessage = useContactStore(
+    (state) => state.deleteAdminMessage,
+  );
   const fetchAdminMessages = useContactStore(
     (state) => state.fetchAdminMessages,
   );
@@ -83,6 +94,22 @@ export function AdminMessagesPage() {
     setIsMessageModalOpen(true);
   };
 
+  const handleDeleteMessage = async () => {
+    if (!deleteTarget) {
+      return;
+    }
+
+    const didDelete = await deleteAdminMessage(deleteTarget.uuid);
+
+    if (didDelete) {
+      setDeleteTarget(null);
+
+      if (selectedAdminMessage?.uuid === deleteTarget.uuid) {
+        setIsMessageModalOpen(false);
+      }
+    }
+  };
+
   return (
     <AdminPageScaffold
       error={adminMessageError}
@@ -129,8 +156,26 @@ export function AdminMessagesPage() {
             hideLabel
             options={[
               { label: "Todos", value: "all" },
-              { label: "No leidos", value: "unread" },
-              { label: "Leidos", value: "read" },
+              {
+                ariaLabel: "No leidos",
+                label: (
+                  <>
+                    <FiEyeOff aria-hidden="true" className="size-4 sm:hidden" />
+                    <span className="hidden sm:inline">No leidos</span>
+                  </>
+                ),
+                value: "unread",
+              },
+              {
+                ariaLabel: "Leidos",
+                label: (
+                  <>
+                    <FiEye aria-hidden="true" className="size-4 sm:hidden" />
+                    <span className="hidden sm:inline">Leidos</span>
+                  </>
+                ),
+                value: "read",
+              },
             ]}
             selectedValue={selectedSeen}
             onChange={handleSeenChange}
@@ -194,6 +239,7 @@ export function AdminMessagesPage() {
         <MessageList
           isLoading={isAdminMessageLoading}
           messages={adminMessages}
+          onDeleteMessage={setDeleteTarget}
           onOpenMessage={handleOpenMessage}
           onTogglePinned={(uuid) => {
             void toggleAdminMessagePinned(uuid);
@@ -209,6 +255,13 @@ export function AdminMessagesPage() {
       >
         <MessageDetail message={selectedAdminMessage} />
       </Modal>
+
+      <ConfirmDeleteMessageModal
+        deleteTarget={deleteTarget}
+        isLoading={isAdminMessageLoading}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleDeleteMessage}
+      />
     </AdminPageScaffold>
   );
 }
@@ -237,6 +290,7 @@ function getSeenFilter(value: FilterFormValues["seen"]): boolean | undefined {
 type MessageListProps = {
   isLoading: boolean;
   messages: ContactMessage[];
+  onDeleteMessage: (message: ContactMessage) => void;
   onOpenMessage: (uuid: string) => void;
   onTogglePinned: (uuid: string) => void;
 };
@@ -244,6 +298,7 @@ type MessageListProps = {
 function MessageList({
   isLoading,
   messages,
+  onDeleteMessage,
   onOpenMessage,
   onTogglePinned,
 }: MessageListProps) {
@@ -296,19 +351,78 @@ function MessageList({
               </div>
             </button>
 
-            <IconButton
-              aria-label={message.pinned ? "Desfijar mensaje" : "Fijar mensaje"}
-              className="self-end shrink-0 sm:self-center"
-              icon={<BsPinAngle aria-hidden="true" className="size-4" />}
-              onClick={() => onTogglePinned(message.uuid)}
-              shape="circle"
-              title={message.pinned ? "Desfijar mensaje" : "Fijar mensaje"}
-              variant={message.pinned ? "primary" : "secondary"}
-            />
+            <div className="flex self-end shrink-0 gap-2 sm:self-center">
+              <IconButton
+                aria-label={
+                  message.pinned ? "Desfijar mensaje" : "Fijar mensaje"
+                }
+                icon={<BsPinAngle aria-hidden="true" className="size-4" />}
+                onClick={() => onTogglePinned(message.uuid)}
+                shape="circle"
+                title={message.pinned ? "Desfijar mensaje" : "Fijar mensaje"}
+                variant={message.pinned ? "primary" : "secondary"}
+              />
+              <IconButton
+                aria-label="Eliminar mensaje"
+                icon={<FiTrash2 aria-hidden="true" className="size-4" />}
+                onClick={() => onDeleteMessage(message)}
+                shape="circle"
+                title="Eliminar mensaje"
+                variant="secondary"
+              />
+            </div>
           </div>
         ))}
       </div>
     </div>
+  );
+}
+
+type ConfirmDeleteMessageModalProps = {
+  deleteTarget: ContactMessage | null;
+  isLoading: boolean;
+  onClose: () => void;
+  onConfirm: () => Promise<void>;
+};
+
+function ConfirmDeleteMessageModal({
+  deleteTarget,
+  isLoading,
+  onClose,
+  onConfirm,
+}: ConfirmDeleteMessageModalProps) {
+  return (
+    <Modal
+      isOpen={Boolean(deleteTarget)}
+      onClose={onClose}
+      title="Eliminar mensaje"
+    >
+      {deleteTarget ? (
+        <div className="space-y-4">
+          <p className="text-sm leading-6 text-[var(--text)]">
+            Vas a eliminar el mensaje de{" "}
+            <span className="font-semibold">{deleteTarget.name}</span>. Esta
+            accion no se puede deshacer.
+          </p>
+
+          <Separator />
+
+          <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+            <Button disabled={isLoading} onClick={onConfirm} type="button">
+              {isLoading ? <Spinner size="small" /> : "Eliminar"}
+            </Button>
+            <Button
+              disabled={isLoading}
+              onClick={onClose}
+              type="button"
+              variant="secondary"
+            >
+              Cancelar
+            </Button>
+          </div>
+        </div>
+      ) : null}
+    </Modal>
   );
 }
 

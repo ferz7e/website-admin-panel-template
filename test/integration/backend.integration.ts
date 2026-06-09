@@ -4,6 +4,7 @@ import * as assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { randomUUID } from "node:crypto";
 import * as bcrypt from "bcrypt";
+import { Prisma } from "@prisma/client";
 import request = require("supertest");
 import { AppModule } from "../../src/app.module";
 import { PrismaService } from "../../src/prisma/prisma.service";
@@ -32,6 +33,14 @@ describe("backend endpoints integration", () => {
   beforeEach(async () => {
     process.env.JWT_SECRET = "integration-test-jwt-secret";
     process.env.SUPERUSER_PASSWORD = "super-secret";
+    delete process.env.MAIL_HOST;
+    delete process.env.MAIL_PORT;
+    delete process.env.MAIL_SECURE;
+    delete process.env.MAIL_FROM_NAME;
+    delete process.env.MAIL_USER;
+    delete process.env.MAIL_PASS;
+    delete process.env.MAIL_TO;
+    delete process.env.TRUST_PROXY;
 
     prisma = await FakePrismaService.createSeeded();
 
@@ -45,11 +54,9 @@ describe("backend endpoints integration", () => {
     app = moduleRef.createNestApplication();
     app.setGlobalPrefix("api");
     await app.init();
+    await app.listen(0, "127.0.0.1");
 
-    agent = createTestClient(
-      app.getHttpAdapter().getInstance(),
-      () => authCookie,
-    );
+    agent = createTestClient(app.getHttpServer(), () => authCookie);
   });
 
   afterEach(async () => {
@@ -94,6 +101,13 @@ describe("backend endpoints integration", () => {
       });
 
     await agent.get("/api/public/structure?uuid=not-a-uuid").expect(400);
+
+    await agent
+      .get("/api/public/resources")
+      .expect(200)
+      .expect(({ body }) => {
+        assert.deepEqual(body, []);
+      });
   });
 
   it("rejects protected endpoints without an active session", async () => {
@@ -118,10 +132,19 @@ describe("backend endpoints integration", () => {
     await agent.delete(`/api/sections/${ids.normalSection}`).expect(401);
     await agent.get("/api/contact/messages").expect(401);
     await agent.get(`/api/contact/messages/${ids.message}`).expect(401);
+    await agent.delete(`/api/contact/messages/${ids.message}`).expect(401);
     await agent
       .patch(`/api/contact/messages/${ids.message}/pin`)
       .send({ pinned: true })
       .expect(401);
+    await agent.get("/api/resources").expect(401);
+    await agent.get("/api/resources/customers/items").expect(401);
+    await agent.post("/api/resources/customers/items").send({}).expect(401);
+    await agent
+      .patch(`/api/resources/items/${validMissingUuid}`)
+      .send({})
+      .expect(401);
+    await agent.delete(`/api/resources/items/${validMissingUuid}`).expect(401);
   });
 
   it("handles auth login, me and logout with HTTP-only cookie sessions", async () => {
@@ -149,6 +172,30 @@ describe("backend endpoints integration", () => {
       });
 
     await agent.get("/api/auth/me").expect(401);
+  });
+
+  it("rate limits failed login attempts per client address", async () => {
+    for (let index = 0; index < 2; index += 1) {
+      await agent
+        .post("/api/auth/login")
+        .send({ user: "admin", password: "wrong" })
+        .expect(401);
+    }
+
+    await loginAsAdmin();
+    authCookie = "";
+
+    for (let index = 0; index < 10; index += 1) {
+      await agent
+        .post("/api/auth/login")
+        .send({ user: "admin", password: "wrong" })
+        .expect(401);
+    }
+
+    await agent
+      .post("/api/auth/login")
+      .send({ user: "admin", password: "wrong" })
+      .expect(429);
   });
 
   it("manages admins with superuser validation", async () => {
@@ -278,13 +325,24 @@ describe("backend endpoints integration", () => {
       .expect(({ body }) => {
         assert.equal(body.pinned, true);
       });
+
+    await agent.delete("/api/contact/messages/not-a-uuid").expect(400);
+    await agent.delete(`/api/contact/messages/${validMissingUuid}`).expect(404);
+    await agent
+      .delete(`/api/contact/messages/${ids.message}`)
+      .expect(200)
+      .expect(({ body }) => {
+        assert.equal(body.uuid, ids.message);
+      });
+
+    await agent.get(`/api/contact/messages/${ids.message}`).expect(404);
   });
 
   it("rate limits public contact submissions per client address", async () => {
     for (let index = 0; index < 5; index += 1) {
       await agent
         .post("/api/contact/send")
-        .set("x-forwarded-for", "203.0.113.10")
+        .set("x-forwarded-for", `203.0.113.${index}`)
         .send({
           name: `Tester ${index}`,
           mail: `tester${index}@example.com`,
@@ -296,7 +354,7 @@ describe("backend endpoints integration", () => {
 
     await agent
       .post("/api/contact/send")
-      .set("x-forwarded-for", "203.0.113.10")
+      .set("x-forwarded-for", "203.0.113.99")
       .send({
         name: "Tester final",
         mail: "tester-final@example.com",
@@ -304,6 +362,43 @@ describe("backend endpoints integration", () => {
         context: "Mensaje suficientemente largo",
       })
       .expect(429);
+
+    process.env.TRUST_PROXY = "true";
+
+    for (let index = 0; index < 5; index += 1) {
+      await agent
+        .post("/api/contact/send")
+        .set("x-forwarded-for", "198.51.100.10")
+        .send({
+          name: `Proxy Tester ${index}`,
+          mail: `proxy-tester${index}@example.com`,
+          reason: "Consulta",
+          context: "Mensaje suficientemente largo",
+        })
+        .expect(201);
+    }
+
+    await agent
+      .post("/api/contact/send")
+      .set("x-forwarded-for", "198.51.100.10")
+      .send({
+        name: "Proxy Tester final",
+        mail: "proxy-tester-final@example.com",
+        reason: "Consulta",
+        context: "Mensaje suficientemente largo",
+      })
+      .expect(429);
+
+    await agent
+      .post("/api/contact/send")
+      .set("x-forwarded-for", "198.51.100.11")
+      .send({
+        name: "Proxy Tester nuevo",
+        mail: "proxy-tester-new@example.com",
+        reason: "Consulta",
+        context: "Mensaje suficientemente largo",
+      })
+      .expect(201);
   });
 
   it("manages pages and sections with system delete protections", async () => {
@@ -322,17 +417,22 @@ describe("backend endpoints integration", () => {
     await agent.get("/api/pages?visible=maybe").expect(400);
     await agent
       .post("/api/pages")
-      .send({ name: "", visible: true, order: 1 })
+      .send({ codeKey: "", name: "", visible: true, order: 1 })
       .expect(400);
+    await agent
+      .post("/api/pages")
+      .send({ codeKey: "contact", name: "Duplicada", visible: true, order: 1 })
+      .expect(409);
 
     let createdPageUuid = "";
 
     await agent
       .post("/api/pages")
-      .send({ name: "Servicios", visible: true, order: 3 })
+      .send({ codeKey: "services", name: "Servicios", visible: true, order: 3 })
       .expect(201)
       .expect(({ body }) => {
         createdPageUuid = body.uuid;
+        assert.equal(body.codeKey, "services");
         assert.equal(body.name, "Servicios");
         assert.equal(body.isSystem, false);
       });
@@ -342,6 +442,10 @@ describe("backend endpoints integration", () => {
       .patch(`/api/pages/${createdPageUuid}`)
       .send({ visible: false, order: 4 })
       .expect(200);
+    await agent
+      .patch(`/api/pages/${createdPageUuid}`)
+      .send({ codeKey: "contact" })
+      .expect(409);
     await agent.patch(`/api/pages/${createdPageUuid}`).send({}).expect(400);
 
     await agent
@@ -388,6 +492,92 @@ describe("backend endpoints integration", () => {
 
     await agent.delete(`/api/pages/${ids.contactPage}`).expect(403);
     await agent.delete(`/api/pages/${createdPageUuid}`).expect(200);
+  });
+
+  it("keeps resources dynamic and allows repeated item code keys", async () => {
+    await agent
+      .get("/api/public/resources/customers/items")
+      .expect(200)
+      .expect(({ body }) => {
+        assert.deepEqual(body, []);
+      });
+
+    await loginAsAdmin();
+
+    await agent
+      .get("/api/resources")
+      .expect(200)
+      .expect(({ body }) => {
+        assert.deepEqual(body, []);
+      });
+
+    await agent
+      .patch("/api/resources/items/not-a-uuid")
+      .send({ visible: false })
+      .expect(400);
+    await agent.delete("/api/resources/items/not-a-uuid").expect(400);
+
+    let firstItemUuid = "";
+
+    await agent
+      .post("/api/resources/contact-info/items")
+      .send({
+        codeKey: "phone",
+        name: "Telefono comercial",
+        value: "+542641111111",
+        visible: true,
+        order: 1,
+      })
+      .expect(201)
+      .expect(({ body }) => {
+        firstItemUuid = body.uuid;
+        assert.equal(body.codeKey, "phone");
+      });
+
+    await agent
+      .post("/api/resources/contact-info/items")
+      .send({
+        codeKey: "phone",
+        name: "Telefono soporte",
+        value: "+542642222222",
+        visible: true,
+        order: 2,
+      })
+      .expect(201);
+
+    await agent
+      .get("/api/public/resources/contact-info/items")
+      .expect(200)
+      .expect(({ body }) => {
+        assert.deepEqual(
+          body.map((item: { codeKey: string; name: string }) => [
+            item.codeKey,
+            item.name,
+          ]),
+          [
+            ["phone", "Telefono comercial"],
+            ["phone", "Telefono soporte"],
+          ],
+        );
+      });
+
+    await agent
+      .patch(`/api/resources/items/${firstItemUuid}`)
+      .send({ visible: false })
+      .expect(200);
+
+    await agent
+      .get("/api/public/resources/contact-info/items")
+      .expect(200)
+      .expect(({ body }) => {
+        assert.deepEqual(
+          body.map((item: { name: string }) => item.name),
+          ["Telefono soporte"],
+        );
+      });
+
+    await agent.delete(`/api/resources/items/${firstItemUuid}`).expect(200);
+    await agent.get("/api/public/resources/bad key/items").expect(404);
   });
 });
 
@@ -457,6 +647,7 @@ type MessageRecord = {
 
 type PageRecord = {
   uuid: string;
+  codeKey: string;
   name: string;
   visible: boolean;
   isSystem: boolean;
@@ -473,12 +664,39 @@ type SectionRecord = {
   order: number;
 };
 
+type ResourceRecord = {
+  uuid: string;
+  key: string;
+  name: string;
+  order: number;
+  visible: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+type ResourceItemRecord = {
+  uuid: string;
+  resourceUuid: string;
+  name: string;
+  codeKey: string | null;
+  value: string | null;
+  description: string | null;
+  imageUrl: string | null;
+  order: number;
+  visible: boolean;
+  metadata: unknown | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
 class FakePrismaService {
   private admins: AdminRecord[] = [];
   private sessions: SessionRecord[] = [];
   private messages: MessageRecord[] = [];
   private pages: PageRecord[] = [];
   private sections: SectionRecord[] = [];
+  private resources: ResourceRecord[] = [];
+  private resourceItems: ResourceItemRecord[] = [];
 
   static async createSeeded() {
     const prisma = new FakePrismaService();
@@ -520,6 +738,7 @@ class FakePrismaService {
     prisma.pages = [
       {
         uuid: ids.contactPage,
+        codeKey: "contact",
         name: "Contacto",
         visible: true,
         isSystem: true,
@@ -527,6 +746,7 @@ class FakePrismaService {
       },
       {
         uuid: ids.hiddenPage,
+        codeKey: "hidden",
         name: "Oculta",
         visible: false,
         isSystem: false,
@@ -534,6 +754,7 @@ class FakePrismaService {
       },
       {
         uuid: ids.normalPage,
+        codeKey: "normal",
         name: "Normal",
         visible: true,
         isSystem: false,
@@ -737,6 +958,18 @@ class FakePrismaService {
         .sort(sortMessages),
     findUnique: async ({ where }: { where: { uuid: string } }) =>
       this.messages.find((message) => message.uuid === where.uuid) ?? null,
+    delete: async ({ where }: { where: { uuid: string } }) => {
+      const index = this.messages.findIndex(
+        (message) => message.uuid === where.uuid,
+      );
+
+      if (index === -1) {
+        throw new Error("Message not found");
+      }
+
+      const [deleted] = this.messages.splice(index, 1);
+      return deleted;
+    },
     update: async ({
       where,
       data,
@@ -764,11 +997,22 @@ class FakePrismaService {
         .filter((page) => matchesPageWhere(page, where))
         .sort(sortByOrderAndName)
         .map((page) => this.withPageInclude(page, include)),
-    findUnique: async ({ where }: { where: { uuid: string } }) =>
-      this.pages.find((page) => page.uuid === where.uuid) ?? null,
+    findUnique: async ({
+      where,
+    }: {
+      where: { codeKey?: string; uuid?: string };
+    }) =>
+      this.pages.find((page) =>
+        where.uuid ? page.uuid === where.uuid : page.codeKey === where.codeKey,
+      ) ?? null,
     create: async ({ data }: { data: Partial<PageRecord> }) => {
+      if (this.pages.some((page) => page.codeKey === data.codeKey)) {
+        throw createPrismaKnownRequestError("P2002");
+      }
+
       const page: PageRecord = {
         uuid: randomUUID(),
+        codeKey: data.codeKey ?? "",
         name: data.name ?? "",
         visible: data.visible ?? true,
         isSystem: data.isSystem ?? false,
@@ -791,6 +1035,15 @@ class FakePrismaService {
 
       if (!page) {
         throw new Error("Page not found");
+      }
+
+      if (
+        data.codeKey &&
+        this.pages.some(
+          (item) => item.uuid !== where.uuid && item.codeKey === data.codeKey,
+        )
+      ) {
+        throw createPrismaKnownRequestError("P2002");
       }
 
       Object.assign(page, data);
@@ -866,6 +1119,122 @@ class FakePrismaService {
     },
   };
 
+  resource = {
+    findMany: async ({
+      where = {},
+      include,
+    }: {
+      where?: Partial<Pick<ResourceRecord, "key" | "visible">>;
+      include?: ResourceInclude;
+    } = {}) =>
+      [...this.resources]
+        .filter((resource) => matchesResourceWhere(resource, where))
+        .sort(sortByOrderAndName)
+        .map((resource) => this.withResourceInclude(resource, include)),
+    findUnique: async ({ where }: { where: { key: string } }) =>
+      this.resources.find((resource) => resource.key === where.key) ?? null,
+    upsert: async ({
+      create,
+      update,
+      where,
+    }: {
+      create: { key: string; name: string };
+      update: Partial<ResourceRecord>;
+      where: { key: string };
+    }) => {
+      const existingResource = this.resources.find(
+        (resource) => resource.key === where.key,
+      );
+
+      if (existingResource) {
+        Object.assign(existingResource, update, { updatedAt: new Date() });
+        return existingResource;
+      }
+
+      const resource: ResourceRecord = {
+        uuid: randomUUID(),
+        key: create.key,
+        name: create.name,
+        order: 0,
+        visible: true,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+
+      this.resources.push(resource);
+      return resource;
+    },
+  };
+
+  resourceItem = {
+    findMany: async ({
+      where = {},
+    }: {
+      where?: Partial<Pick<ResourceItemRecord, "resourceUuid" | "visible">>;
+    } = {}) =>
+      [...this.resourceItems]
+        .filter((item) => matchesResourceItemWhere(item, where))
+        .sort(sortByOrderAndName),
+    create: async ({
+      data,
+    }: {
+      data: Partial<ResourceItemRecord> & {
+        name: string;
+        resourceUuid: string;
+      };
+    }) => {
+      const item: ResourceItemRecord = {
+        uuid: randomUUID(),
+        resourceUuid: data.resourceUuid,
+        name: data.name,
+        codeKey: data.codeKey ?? null,
+        value: data.value ?? null,
+        description: data.description ?? null,
+        imageUrl: data.imageUrl ?? null,
+        order: data.order ?? 0,
+        visible: data.visible ?? true,
+        metadata: data.metadata ?? null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+
+      this.resourceItems.push(item);
+      return item;
+    },
+    findUnique: async ({ where }: { where: { uuid: string } }) =>
+      this.resourceItems.find((item) => item.uuid === where.uuid) ?? null,
+    update: async ({
+      where,
+      data,
+    }: {
+      where: { uuid: string };
+      data: Partial<ResourceItemRecord>;
+    }) => {
+      const item = this.resourceItems.find(
+        (record) => record.uuid === where.uuid,
+      );
+
+      if (!item) {
+        throw new Error("Resource item not found");
+      }
+
+      Object.assign(item, data, { updatedAt: new Date() });
+      return item;
+    },
+    delete: async ({ where }: { where: { uuid: string } }) => {
+      const index = this.resourceItems.findIndex(
+        (item) => item.uuid === where.uuid,
+      );
+
+      if (index === -1) {
+        throw new Error("Resource item not found");
+      }
+
+      const [deleted] = this.resourceItems.splice(index, 1);
+      return deleted;
+    },
+  };
+
   async $disconnect() {}
 
   private withSessionInclude(session: SessionRecord, include?: SessionInclude) {
@@ -896,11 +1265,31 @@ class FakePrismaService {
         .sort(sortByOrderAndName),
     };
   }
+
+  private withResourceInclude(
+    resource: ResourceRecord,
+    include?: ResourceInclude,
+  ) {
+    if (!include?.items) {
+      return resource;
+    }
+
+    const itemWhere = include.items.where ?? {};
+
+    return {
+      ...resource,
+      items: this.resourceItems
+        .filter((item) => item.resourceUuid === resource.uuid)
+        .filter((item) => matchesResourceItemWhere(item, itemWhere))
+        .sort(sortByOrderAndName),
+    };
+  }
 }
 
 type SelectShape = Record<string, boolean> | undefined;
 type SessionInclude = { admin?: { select?: SelectShape } };
 type PageInclude = { sections?: { where?: Partial<SectionRecord> } };
+type ResourceInclude = { items?: { where?: Partial<ResourceItemRecord> } };
 type SessionWhere = {
   uuid: string;
   adminUuid: string;
@@ -908,7 +1297,7 @@ type SessionWhere = {
   revokedAt: Date | null;
   expiresAt: { gt: Date };
 };
-type PageWhere = Partial<Pick<PageRecord, "uuid" | "visible">>;
+type PageWhere = Partial<Pick<PageRecord, "codeKey" | "uuid" | "visible">>;
 type MessageWhere = {
   seen?: boolean;
   pinned?: boolean;
@@ -975,11 +1364,48 @@ function matchesMessageWhere(message: MessageRecord, where: MessageWhere) {
 }
 
 function matchesPageWhere(page: PageRecord, where: PageWhere) {
+  if (where.codeKey !== undefined && page.codeKey !== where.codeKey) {
+    return false;
+  }
+
   if (where.uuid !== undefined && page.uuid !== where.uuid) {
     return false;
   }
 
   if (where.visible !== undefined && page.visible !== where.visible) {
+    return false;
+  }
+
+  return true;
+}
+
+function matchesResourceWhere(
+  resource: ResourceRecord,
+  where: Partial<Pick<ResourceRecord, "key" | "visible">>,
+) {
+  if (where.key !== undefined && resource.key !== where.key) {
+    return false;
+  }
+
+  if (where.visible !== undefined && resource.visible !== where.visible) {
+    return false;
+  }
+
+  return true;
+}
+
+function matchesResourceItemWhere(
+  item: ResourceItemRecord,
+  where: Partial<Pick<ResourceItemRecord, "resourceUuid" | "visible">>,
+) {
+  if (
+    where.resourceUuid !== undefined &&
+    item.resourceUuid !== where.resourceUuid
+  ) {
+    return false;
+  }
+
+  if (where.visible !== undefined && item.visible !== where.visible) {
     return false;
   }
 
@@ -997,6 +1423,13 @@ function matchesSectionWhere(
 
 function contains(value: string, filter: ContainsFilter) {
   return value.toLowerCase().includes(filter.contains.toLowerCase());
+}
+
+function createPrismaKnownRequestError(code: string) {
+  return new Prisma.PrismaClientKnownRequestError("Fake Prisma error", {
+    clientVersion: "test",
+    code,
+  });
 }
 
 function sortMessages(left: MessageRecord, right: MessageRecord) {

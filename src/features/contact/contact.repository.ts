@@ -32,6 +32,14 @@ export class ContactRepository {
     });
   }
 
+  deleteByUuid(uuid: string) {
+    return this.prisma.message.delete({
+      where: {
+        uuid,
+      },
+    });
+  }
+
   markAsSeen(uuid: string) {
     return this.prisma.message.update({
       where: {

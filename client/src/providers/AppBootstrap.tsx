@@ -87,19 +87,9 @@ export function AppBootstrap({
         return;
       }
 
-      const result = await bootstrapApp();
+      await bootstrapApp();
 
       if (isCancelled) {
-        return;
-      }
-
-      if (result === "authenticated") {
-        navigate("/admin", { replace: true });
-        return;
-      }
-
-      if (result === "guest" && location.pathname !== "/login") {
-        navigate("/login", { replace: true });
         return;
       }
 
@@ -120,11 +110,27 @@ export function AppBootstrap({
     requireAuth,
   ]);
 
+  useEffect(() => {
+    if (!isReady) {
+      return;
+    }
+
+    void removeInitialLoader();
+  }, [isReady]);
+
   if (!isReady) {
     return <BootstrapFallback />;
   }
 
   return children;
+}
+
+async function removeInitialLoader() {
+  if ("fonts" in document) {
+    await document.fonts.ready.catch(() => undefined);
+  }
+
+  document.getElementById("initial-loader")?.remove();
 }
 
 function BootstrapFallback() {

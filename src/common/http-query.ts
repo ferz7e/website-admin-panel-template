@@ -17,9 +17,17 @@ export function getClientAddress(request: RequestWithClientAddress): string {
     : forwardedFor;
   const forwardedClient = forwardedForValue?.split(",")[0]?.trim();
 
+  if (shouldTrustProxy() && forwardedClient) {
+    return forwardedClient;
+  }
+
   return (
-    forwardedClient || request.ip || request.socket?.remoteAddress || "unknown"
+    request.ip || request.socket?.remoteAddress || forwardedClient || "unknown"
   );
+}
+
+export function shouldTrustProxy(): boolean {
+  return process.env.TRUST_PROXY?.trim().toLowerCase() === "true";
 }
 
 export function parseOptionalBooleanQuery(

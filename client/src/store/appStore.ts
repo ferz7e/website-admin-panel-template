@@ -44,6 +44,7 @@ type WebsiteSection = {
 
 type WebsitePage = {
   uuid: string;
+  codeKey: string;
   name: string;
   visible: boolean;
   isSystem: boolean;
@@ -68,7 +69,7 @@ type AppState = {
   isLogoutLoading: boolean;
   authError: string | null;
   bootstrapError: string | null;
-  bootstrapApp: () => Promise<"structure" | "authenticated" | "guest">;
+  bootstrapApp: () => Promise<"structure" | "error">;
   login: (payload: LoginPayload) => Promise<boolean>;
   logout: () => Promise<boolean>;
   recoverSession: () => Promise<boolean>;
@@ -107,16 +108,12 @@ export const useAppStore = create<AppState>((set, get) => ({
 
       return "structure";
     } catch {
-      const didRecoverSession = await get().recoverSession();
-
       set({
-        bootstrapError: didRecoverSession
-          ? null
-          : "No se pudo recuperar la estructura publica ni una sesion activa.",
+        bootstrapError: "No se pudo recuperar la estructura publica.",
         isBootstrapping: false,
       });
 
-      return didRecoverSession ? "authenticated" : "guest";
+      return "error";
     }
   },
   login: async (payload) => {

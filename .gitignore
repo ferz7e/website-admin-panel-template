@@ -8,3 +8,6 @@ client/dist
 data/*.db
 data/*.db-*
 !data/.gitkeep
+template-corrections.md
+public/uploads/*
+!public/uploads/.gitkeep

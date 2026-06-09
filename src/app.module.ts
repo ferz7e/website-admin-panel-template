@@ -7,18 +7,25 @@ import { AdminModule } from "./features/admin/admin.module";
 import { ContactModule } from "./features/contact/contact.module";
 import { AuthModule } from "./features/auth/auth.module";
 import { SiteStructureModule } from "./features/site-structure/site-structure.module";
+import { ResourcesModule } from "./features/resources/resources.module";
 
 @Module({
   imports: [
     ServeStaticModule.forRoot({
-      rootPath: join(process.cwd(), "client", "dist"),
       exclude: ["/api", "/api/*path"],
+      rootPath: join(process.cwd(), "public"),
+      serveRoot: "/",
+    }),
+    ServeStaticModule.forRoot({
+      exclude: ["/api", "/api/*path", "/uploads", "/uploads/*path"],
+      rootPath: join(process.cwd(), "client", "dist"),
     }),
     PrismaModule,
     AuthModule,
     AdminModule,
     ContactModule,
     SiteStructureModule,
+    ResourcesModule,
   ],
   controllers: [AppController],
 })

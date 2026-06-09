@@ -1,9 +1,12 @@
+import type { ReactNode } from "react";
+
 type SegmentedControlProps<TValue extends string> = {
   className?: string;
   hideLabel?: boolean;
   label: string;
   options: Array<{
-    label: string;
+    ariaLabel?: string;
+    label: ReactNode;
     value: TValue;
   }>;
   selectedValue: TValue;
@@ -37,11 +40,12 @@ export function SegmentedControl<TValue extends string>({
 
           return (
             <button
+              aria-label={option.ariaLabel}
               className={`h-9 rounded-sm border px-3 text-sm font-medium transition ${
                 isSelected
                   ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-contrast)]"
                   : "border-[var(--border)] bg-[var(--bg)] text-[var(--text)] hover:border-[var(--text)]"
-              } min-w-0 flex-1 sm:flex-none`}
+              } inline-flex min-w-0 flex-1 items-center justify-center gap-2 sm:flex-none`}
               key={option.value}
               onClick={() => onChange(option.value)}
               type="button"

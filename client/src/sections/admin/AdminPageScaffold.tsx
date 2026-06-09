@@ -19,7 +19,7 @@ export function AdminPageScaffold({
   title,
 }: AdminPageScaffoldProps) {
   return (
-    <section className="flex h-full min-h-0 w-full flex-1 flex-col gap-4 overflow-hidden">
+    <section className="flex h-full max-h-full min-h-0 w-full flex-1 flex-col gap-4 overflow-hidden">
       <div className="shrink-0">
         <Heading as="h3" subtitle={subtitle} title={title} />
       </div>

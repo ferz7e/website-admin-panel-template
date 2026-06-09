@@ -38,6 +38,7 @@ type ContactState = {
   isAdminMessageLoading: boolean;
   isContactSubmitting: boolean;
   selectedAdminMessage: ContactMessage | null;
+  deleteAdminMessage: (uuid: string) => Promise<boolean>;
   fetchAdminMessages: (filters?: ContactMessageFilters) => Promise<boolean>;
   openAdminMessage: (uuid: string) => Promise<boolean>;
   resetContactSubmit: () => void;
@@ -53,6 +54,51 @@ export const useContactStore = create<ContactState>((set, get) => ({
   isAdminMessageLoading: false,
   isContactSubmitting: false,
   selectedAdminMessage: null,
+  deleteAdminMessage: async (uuid) => {
+    const currentMessage = get().adminMessages.find(
+      (message) => message.uuid === uuid,
+    );
+
+    if (!currentMessage) {
+      return false;
+    }
+
+    try {
+      await apiClient.delete(`/contact/messages/${uuid}`);
+
+      set((state) => ({
+        adminMessageError: null,
+        adminMessages: state.adminMessages.filter(
+          (message) => message.uuid !== uuid,
+        ),
+        selectedAdminMessage:
+          state.selectedAdminMessage?.uuid === uuid
+            ? null
+            : state.selectedAdminMessage,
+      }));
+      useToastStore.getState().showToast({
+        description: "El mensaje fue eliminado correctamente.",
+        title: "Mensaje eliminado",
+        variant: "success",
+      });
+
+      return true;
+    } catch (error) {
+      const message =
+        getApiErrorMessage(error) ?? "No se pudo eliminar el mensaje.";
+
+      set({
+        adminMessageError: message,
+      });
+      useToastStore.getState().showToast({
+        description: message,
+        title: "No se pudo eliminar el mensaje",
+        variant: "error",
+      });
+
+      return false;
+    }
+  },
   fetchAdminMessages: async (filters = {}) => {
     set({ adminMessageError: null, isAdminMessageLoading: true });
 

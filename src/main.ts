@@ -6,12 +6,15 @@ async function bootstrap() {
   loadDotEnv();
 
   const app = await NestFactory.create(AppModule);
-  app.setGlobalPrefix("api");
+  app.setGlobalPrefix("api", {
+    exclude: ["robots.txt", "sitemap.xml"],
+  });
 
   const port = Number(process.env.PORT ?? 8787);
-  await app.listen(port);
+  const host = process.env.HOST ?? "0.0.0.0";
+  await app.listen(port, host);
 
-  console.log(`Nest application is running on http://localhost:${port}`);
+  console.log(`Nest application is running on http://${host}:${port}`);
 }
 
 void bootstrap();

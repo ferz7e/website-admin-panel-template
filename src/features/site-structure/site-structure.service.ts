@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -8,6 +9,7 @@ import { Prisma } from "@prisma/client";
 import { SiteStructureRepository } from "./site-structure.repository";
 
 export interface PagePayload {
+  codeKey?: unknown;
   name?: unknown;
   visible?: unknown;
   order?: unknown;
@@ -23,14 +25,15 @@ export interface SectionPayload {
 const MAX_NAME_LENGTH = 120;
 const MAX_CODE_KEY_LENGTH = 120;
 const MAX_ORDER = 2147483647;
+const CODE_KEY_PATTERN = /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/;
 
 @Injectable()
 export class SiteStructureService {
   constructor(private readonly repository: SiteStructureRepository) {}
 
-  getPublicStructure(pageUuid?: string) {
+  getPublicStructure(params: { pageCodeKey?: string; pageUuid?: string } = {}) {
     return this.repository
-      .findPublicStructure(pageUuid)
+      .findPublicStructure(params)
       .then((pages) => ({ pages }));
   }
 
@@ -44,20 +47,32 @@ export class SiteStructureService {
     return this.repository.findStructure(where);
   }
 
-  createPage(payload: PagePayload) {
-    return this.repository.createPage({
-      name: this.cleanRequiredString(payload.name, "nombre", MAX_NAME_LENGTH),
-      visible: this.cleanOptionalBoolean(payload.visible, "visible", true),
-      order: this.cleanOptionalOrder(payload.order, 0),
-    });
+  async createPage(payload: PagePayload) {
+    try {
+      return await this.repository.createPage({
+        codeKey: this.cleanRequiredCodeKey(payload.codeKey),
+        name: this.cleanRequiredString(payload.name, "nombre", MAX_NAME_LENGTH),
+        visible: this.cleanOptionalBoolean(payload.visible, "visible", true),
+        order: this.cleanOptionalOrder(payload.order, 0),
+      });
+    } catch (error) {
+      this.throwConflictOnDuplicateCodeKey(error);
+      throw error;
+    }
   }
 
   async updatePage(uuid: string, payload: PagePayload) {
     await this.assertPageExists(uuid);
-    return this.repository.updatePage(
-      uuid,
-      this.cleanPageUpdatePayload(payload),
-    );
+
+    try {
+      return await this.repository.updatePage(
+        uuid,
+        this.cleanPageUpdatePayload(payload),
+      );
+    } catch (error) {
+      this.throwConflictOnDuplicateCodeKey(error);
+      throw error;
+    }
   }
 
   async deletePage(uuid: string) {
@@ -155,6 +170,10 @@ export class SiteStructureService {
       );
     }
 
+    if (payload.codeKey !== undefined) {
+      data.codeKey = this.cleanRequiredCodeKey(payload.codeKey);
+    }
+
     if (payload.visible !== undefined) {
       data.visible = this.cleanOptionalBoolean(payload.visible, "visible");
     }
@@ -249,6 +268,22 @@ export class SiteStructureService {
       );
     }
 
+    if (!CODE_KEY_PATTERN.test(cleanValue)) {
+      throw new BadRequestException(
+        "El campo codeKey solo puede usar minusculas, numeros, puntos y guiones.",
+      );
+    }
+
+    return cleanValue;
+  }
+
+  private cleanRequiredCodeKey(value: unknown): string {
+    const cleanValue = this.cleanNullableCodeKey(value);
+
+    if (!cleanValue) {
+      throw new BadRequestException("El campo codeKey es obligatorio.");
+    }
+
     return cleanValue;
   }
 
@@ -298,4 +333,19 @@ export class SiteStructureService {
 
     return value;
   }
+
+  private throwConflictOnDuplicateCodeKey(error: unknown): void {
+    if (isPrismaKnownRequestError(error, "P2002")) {
+      throw new ConflictException("Ya existe una pagina con ese codeKey.");
+    }
+  }
+}
+
+function isPrismaKnownRequestError(
+  error: unknown,
+  code: string,
+): error is Prisma.PrismaClientKnownRequestError {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError && error.code === code
+  );
 }

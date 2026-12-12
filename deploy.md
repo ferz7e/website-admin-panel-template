@@ -46,6 +46,7 @@ nano .env
 Ejemplo productivo:
 
 ```txt
+NODE_ENV="production"
 DATABASE_URL="file:./data/app.db"
 PORT=8787
 HOST="0.0.0.0"
@@ -66,6 +67,7 @@ MAIL_TO="contacto@dominio.com"
 
 Notas:
 
+- `NODE_ENV="production"` activa la cookie de sesion segura, que solo viaja por HTTPS, y exige que `JWT_SECRET` exista. Sin HTTPS no se puede iniciar sesion.
 - `PUBLIC_SITE_URL` debe ser el dominio final. Se usa para `/robots.txt` y `/sitemap.xml`.
 - El sitemap del template incluye `/` y `/contact`; actualizar `src/app.controller.ts` si el proyecto derivado agrega mas rutas publicas.
 - `JWT_SECRET` y `SUPERUSER_PASSWORD` deben ser largos, privados y distintos entre si.
@@ -229,6 +231,7 @@ El principio importante es separar el seed del arranque normal para no reescribi
 Ejemplo productivo con Docker:
 
 ```txt
+NODE_ENV="production"
 DATABASE_URL="file:/app/data/app.db"
 PORT=8787
 HOST="0.0.0.0"
